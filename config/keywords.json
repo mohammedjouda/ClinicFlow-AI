@@ -1,0 +1,38 @@
+{
+  "clinical_emergency_keywords": [
+    "severe pain",
+    "unbearable pain",
+    "bleeding",
+    "swelling",
+    "swollen",
+    "allergic reaction",
+    "rash",
+    "fever",
+    "infection",
+    "pus",
+    "trouble breathing",
+    "shortness of breath",
+    "chest pain",
+    "fainting",
+    "dizzy",
+    "numbness",
+    "broken tooth",
+    "knocked out",
+    "emergency"
+  ],
+  "business_escalation_keywords": [
+    "price",
+    "cost",
+    "how much",
+    "discount",
+    "refund",
+    "cancel",
+    "cancellation",
+    "insurance",
+    "installment",
+    "guarantee",
+    "complaint",
+    "manager",
+    "urgent"
+  ]
+}
