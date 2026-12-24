@@ -1,0 +1,653 @@
+{
+  "name": "ClinicFlow AI - Staff Handoff Reply",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Staff Reply to Patient",
+        "formDescription": "Write your reply to the patient. mode: send as-is or let AI polish it. resume: whether to resume the bot for this patient. kb_question (optional): a general question (without names) to save your reply to the knowledge base.",
+        "formFields": {
+          "values": [
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "handoff_id"
+            },
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "token"
+            },
+            {
+              "fieldLabel": "reply",
+              "fieldType": "textarea",
+              "placeholder": "Write your reply to the patient here",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "mode",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Send as is"
+                  },
+                  {
+                    "option": "Polish with AI"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "resume",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Resume bot for this patient"
+                  },
+                  {
+                    "option": "Keep bot paused"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "kb_question",
+              "fieldType": "textarea",
+              "placeholder": "Optional: general question without patient names, to save your reply to the knowledge base"
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Send Reply",
+          "path": "staff-reply"
+        }
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        -96
+      ],
+      "id": "7b238b78-70d8-4333-9600-d0e1ddd8d6bf",
+      "name": "Staff reply form",
+      "webhookId": "a3cf9bb6-865e-4cf8-ac0f-3f6892974b0d"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT h.id AS handoff_id, h.customer_id, c.phone_e164, c.name\nFROM handoffs h\nJOIN customers c ON c.id = h.customer_id\nWHERE h.id = $1::bigint AND h.token = $2::uuid AND h.status = 'open';",
+        "options": {
+          "queryReplacement": "={{ [ $json.handoff_id, $json.token ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        176,
+        -96
+      ],
+      "id": "7fce9ef9-58d1-436a-985f-1bc5dc9b8a1c",
+      "name": "Load handoff",
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "bcac031f-5770-4be9-862b-f7f9492aa7f1",
+              "leftValue": "={{ $('Staff reply form').item.json.mode }}",
+              "rightValue": "Polish with AI",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        448,
+        -96
+      ],
+      "id": "4a713147-43a1-484c-a261-c6583c98a267",
+      "name": "Rephrase with AI?"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Staff reply form').item.json.reply }}",
+        "options": {
+          "systemMessage": "You are an assistant helping clinic staff polish a short WhatsApp reply to a patient.\n\nRules:\n- Preserve every factual detail (times, prices, instructions, next steps) exactly as written by staff.\n- Do not add medical advice, guarantees, or new details.\n- Make the tone warm, clear, concise, and natural for WhatsApp.\n- Plain text only (no Markdown).\n- Keep the reply in the same language as the staff member's draft."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        672,
+        -224
+      ],
+      "id": "c22f44d5-0a0f-41ff-a45e-a2f65a4a0122",
+      "name": "Rephrase reply",
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.1-flash-lite",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.1,
+      "position": [
+        744,
+        8
+      ],
+      "id": "9240b11c-42e2-4a2b-8225-6c27e24e86f3",
+      "name": "Gemini model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_googlePalmApi"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "81ca823b-6941-4f69-b9f3-e22fa5b749cd",
+              "name": "final_reply",
+              "value": "={{ $json.output || $('Staff reply form').item.json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1024,
+        -224
+      ],
+      "id": "026c1e10-a7f8-4590-823f-62eb91ab78b1",
+      "name": "Final reply (AI)"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e0ec395c-1395-4829-a328-6f46b3d4b168",
+              "name": "final_reply",
+              "value": "={{ $('Staff reply form').item.json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1024,
+        32
+      ],
+      "id": "b573f5de-022b-4fa7-a64f-0cb961721384",
+      "name": "Final reply (as is)"
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "YOUR_PHONE_NUMBER_ID",
+        "recipientPhoneNumber": "={{ $('Load handoff').item.json.phone_e164 }}",
+        "textBody": "={{ $json.final_reply }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        1248,
+        -96
+      ],
+      "id": "d43e4029-0254-4a74-a7a4-91edd4998b94",
+      "name": "Send coach reply",
+      "webhookId": "39de1ef9-0374-4672-a896-c5ce17ca2579",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_whatsAppApi"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "sendTo": "reception@clinicflow.example.com",
+        "subject": "⚠️ Failed to send reply to patient",
+        "message": "=<div style=\"font-family:Arial,sans-serif\"><p>Failed to send your reply to patient <b>{{ $('Load handoff').item.json.name }}</b>. More than 24 hours may have passed since their last message (requiring an approved template), or the access token may have expired.</p><p>Contact them directly: <a href=\"https://wa.me/{{ $('Load handoff').item.json.phone_e164 }}\">Open WhatsApp</a></p></div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1472,
+        192
+      ],
+      "id": "41a2737c-7632-4290-abb9-d2d1a67b7c4d",
+      "name": "Notify send failure",
+      "webhookId": "f6c336ab-4bca-470a-b714-6d9335f8d67f",
+      "retryOnFail": false,
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_gmailOAuth2"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO messages (customer_id, wa_message_id, direction, type, content)\nVALUES ($1, $2, 'out', 'coach', $3)\nON CONFLICT (wa_message_id) DO NOTHING;",
+        "options": {
+          "queryReplacement": "={{ [ $('Load handoff').item.json.customer_id, $json.messages[0].id, $('Final reply (AI)').isExecuted ? $('Final reply (AI)').item.json.final_reply : $('Final reply (as is)').item.json.final_reply ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1472,
+        -384
+      ],
+      "id": "516651c3-0b78-4a3f-a22a-0a07cd20ff35",
+      "name": "Save coach reply",
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "f3f60652-68e3-4e0e-9f63-692322b9484c",
+              "leftValue": "={{ $('Staff reply form').item.json.resume }}",
+              "rightValue": "Resume",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        -192
+      ],
+      "id": "68eb3023-11cf-4c12-ba4b-770c63be5890",
+      "name": "Resume bot?"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "WITH h AS (\n  UPDATE handoffs SET status = 'resolved', resolved_at = now()\n  WHERE id = $1::bigint RETURNING customer_id\n)\nUPDATE customers SET bot_paused = false, last_pause_notice_at = NULL\nWHERE id IN (SELECT customer_id FROM h);",
+        "options": {
+          "queryReplacement": "={{ [ $('Load handoff').item.json.handoff_id ] }}"
+        }
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        1696,
+        -192
+      ],
+      "id": "24543338-7eb3-440d-9318-b4e3d51327f8",
+      "name": "Resume bot",
+      "credentials": {
+        "postgres": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_postgres"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "be997f15-e11c-481b-9044-7031e96d8077",
+              "leftValue": "={{ $('Staff reply form').item.json.kb_question }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1472,
+        0
+      ],
+      "id": "b356b6eb-4eff-4bbe-9529-203cb27eb324",
+      "name": "Save as knowledge?"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a09124ad-3331-49bf-b226-77f8871bb129",
+              "name": "kb_text",
+              "value": "=Question: {{ $('Staff reply form').item.json.kb_question }}\nAnswer: {{ $('Staff reply form').item.json.reply }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1696,
+        0
+      ],
+      "id": "6cd57931-da2e-4f01-9194-f615016c42b5",
+      "name": "Build knowledge text"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "knowledge_chunks",
+          "mode": "list",
+          "cachedResultName": "knowledge_chunks"
+        },
+        "embeddingBatchSize": 50,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        1920,
+        0
+      ],
+      "id": "94fb0780-f65e-41d7-8590-d3e0a0ddc8e0",
+      "name": "Save to knowledge",
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_supabaseApi"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        1928,
+        232
+      ],
+      "id": "d28f123c-796c-4e5e-a971-1e6773e9eadf",
+      "name": "Embeddings Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_googlePalmApi"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.kb_text }}",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "coach_qa"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        2056,
+        232
+      ],
+      "id": "3a4ccf58-0409-451c-a5f8-aac1d40e1b1b",
+      "name": "Knowledge loader"
+    }
+  ],
+  "connections": {
+    "Staff reply form": {
+      "main": [
+        [
+          {
+            "node": "Load handoff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load handoff": {
+      "main": [
+        [
+          {
+            "node": "Rephrase with AI?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rephrase with AI?": {
+      "main": [
+        [
+          {
+            "node": "Rephrase reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Final reply (as is)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rephrase reply": {
+      "main": [
+        [
+          {
+            "node": "Final reply (AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Rephrase reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final reply (AI)": {
+      "main": [
+        [
+          {
+            "node": "Send coach reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Final reply (as is)": {
+      "main": [
+        [
+          {
+            "node": "Send coach reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send coach reply": {
+      "main": [
+        [
+          {
+            "node": "Save coach reply",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Resume bot?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Save as knowledge?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify send failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume bot?": {
+      "main": [
+        [
+          {
+            "node": "Resume bot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save as knowledge?": {
+      "main": [
+        [
+          {
+            "node": "Build knowledge text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build knowledge text": {
+      "main": [
+        [
+          {
+            "node": "Save to knowledge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Save to knowledge",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Knowledge loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Save to knowledge",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
