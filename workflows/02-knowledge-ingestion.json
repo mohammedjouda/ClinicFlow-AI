@@ -1,0 +1,221 @@
+{
+  "name": "ClinicFlow AI - Knowledge Ingestion",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload Clinic Knowledge",
+        "formDescription": "Upload a clinic FAQ, services guide, or policy document to index into the knowledge base.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "knowledge",
+              "fieldType": "file",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        624
+      ],
+      "id": "d3a838c2-95cf-4315-8134-6a46cc33ccfa",
+      "name": "On form submission",
+      "webhookId": "669b0540-cd5e-4617-896a-b71b31b771e6"
+    },
+    {
+      "parameters": {
+        "operation": "text",
+        "binaryPropertyName": "={{ Object.keys($binary)[0] }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        224,
+        624
+      ],
+      "id": "454dae1a-1839-4a42-9e50-314b3eb7f40c",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "knowledge_chunks",
+          "mode": "list",
+          "cachedResultName": "knowledge_chunks"
+        },
+        "embeddingBatchSize": 50,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        704,
+        416
+      ],
+      "id": "8c7bf162-9351-4531-9b25-8fa6414b7a0e",
+      "name": "Supabase Vector Store",
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_supabaseApi"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "type": "@n8n/n8n-nodes-langchain.embeddingsGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        680,
+        648
+      ],
+      "id": "452dd203-15d3-471b-b931-20c958f02941",
+      "name": "Embeddings Google Gemini",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "REPLACE_WITH_YOUR_CREDENTIAL_ID",
+          "name": "REPLACE_ME_googlePalmApi"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonMode": "expressionData",
+        "jsonData": "={{ $json.data }}",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ Object.values($('On form submission').item.binary)[0].fileName }}"
+              }
+            ]
+          }
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        808,
+        648
+      ],
+      "id": "5819379d-6c48-421d-b432-ac202872e679",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "chunkSize": 2000,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        888,
+        856
+      ],
+      "id": "4d98a4b2-e842-4f37-a5e2-ec7873f87adb",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.data;\nconst file = Object.values($('On form submission').first().binary)[0].fileName;\nconst parts = text.split(/\\n(?=#{1,3} )/).map(s=>s.trim()).filter(s=>s.length>40);\nconst chunks=[]; let buf='';\nfor (const p of parts){ if ((buf+'\\n'+p).length<1800) buf = buf? buf+'\\n'+p : p; else { if(buf) chunks.push(buf); buf=p; } }\nif(buf) chunks.push(buf);\nreturn chunks.map(c=>({json:{data:c, source:file}}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        624
+      ],
+      "id": "4bbbb023-8bb3-4337-a989-00766cf36994",
+      "name": "Chunk markdown sections"
+    }
+  ],
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Chunk markdown sections",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Google Gemini": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk markdown sections": {
+      "main": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}
